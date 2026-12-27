@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy.dialects.mysql import LONGBLOB
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.database.base import Base
 
@@ -22,6 +23,9 @@ class StudyResource(Base):
     stored_filename: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     content_type: Mapped[str] = mapped_column(
         String(120), nullable=False, default="application/octet-stream"
+    )
+    file_data: Mapped[Optional[bytes]] = deferred(
+        mapped_column(LargeBinary().with_variant(LONGBLOB, "mysql"), nullable=True)
     )
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     downloads_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -9,6 +9,7 @@ if ROOT_DIR not in sys.path:
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.core.config import get_settings
 from app.database.base import Base
@@ -23,12 +24,25 @@ settings = get_settings()
 _startup_db_error: str | None = None
 
 
+def _ensure_resource_file_data_column() -> None:
+    inspector = inspect(engine)
+    if "study_resources" not in inspector.get_table_names():
+        return
+    cols = {col["name"] for col in inspector.get_columns("study_resources")}
+    if "file_data" not in cols:
+        dialect = engine.dialect.name
+        col_type = "LONGBLOB" if dialect == "mysql" else ("BYTEA" if dialect == "postgresql" else "BLOB")
+        with engine.begin() as conn:
+            conn.execute(text(f"ALTER TABLE study_resources ADD COLUMN file_data {col_type} NULL"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _startup_db_error
     _startup_db_error = None
     try:
         Base.metadata.create_all(bind=engine)
+        _ensure_resource_file_data_column()
         get_upload_dir()
         db = SessionLocal()
         try:

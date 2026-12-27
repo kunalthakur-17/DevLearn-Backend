@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.core.dependencies import require_admin
+from app.database.seed import SEED_RESOURCES
 from app.database.session import get_db
 from app.models.category import Category
 from app.models.resource import StudyResource
@@ -151,6 +152,11 @@ def list_resources(
     )
 
 
+def _attachment_headers(original_filename: str) -> dict[str, str]:
+    safe_name = Path(original_filename).name.replace('"', "") or "download"
+    return {"Content-Disposition": f'attachment; filename="{safe_name}"'}
+
+
 @router.get("/{resource_id}/download")
 def download_resource(resource_id: int, db: Session = Depends(get_db)):
     res = (
@@ -162,19 +168,44 @@ def download_resource(resource_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resource not found.")
 
     file_path = _safe_resolve_file(res.stored_filename)
-    if not file_path.exists() or not file_path.is_file():
+    if file_path.exists() and file_path.is_file():
+        res.downloads_count += 1
+        db.commit()
+        return FileResponse(
+            path=str(file_path),
+            media_type=res.content_type or "application/octet-stream",
+            filename=Path(res.original_filename).name,
+        )
+
+    # Fallback to persistent DB blob (survives ephemeral/serverless /tmp wipes)
+    file_bytes = res.file_data
+    if file_bytes is None:
+        seed_match = next(
+            (item for item in SEED_RESOURCES if item["stored_filename"] == res.stored_filename),
+            None,
+        )
+        if seed_match is not None:
+            file_bytes = seed_match["body"].encode("utf-8")
+            res.file_data = file_bytes
+
+    if file_bytes is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Stored file is unavailable on the server.",
         )
 
+    try:
+        file_path.write_bytes(file_bytes)
+    except OSError:
+        pass
+
     res.downloads_count += 1
     db.commit()
 
-    return FileResponse(
-        path=str(file_path),
+    return Response(
+        content=file_bytes,
         media_type=res.content_type or "application/octet-stream",
-        filename=Path(res.original_filename).name,
+        headers=_attachment_headers(res.original_filename),
     )
 
 
@@ -228,7 +259,10 @@ async def upload_resource(
 
     stored_name = f"{uuid.uuid4().hex}{ext}"
     dest = get_upload_dir() / stored_name
-    dest.write_bytes(content)
+    try:
+        dest.write_bytes(content)
+    except OSError:
+        pass
 
     guessed_mime, _ = mimetypes.guess_type(original_name)
     content_type = file.content_type or guessed_mime or "application/octet-stream"
@@ -243,6 +277,7 @@ async def upload_resource(
         original_filename=original_name,
         stored_filename=stored_name,
         content_type=content_type,
+        file_data=content,
         file_size_bytes=len(content),
         is_published=is_published,
     )

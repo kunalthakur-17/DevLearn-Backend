@@ -456,9 +456,9 @@ def _seed_database_inner(db: Session) -> None:
                 )
 
     # 4. Downloadable Study Resources
+    upload_dir = Path(settings.UPLOAD_DIR).resolve()
+    upload_dir.mkdir(parents=True, exist_ok=True)
     if db.query(StudyResource).count() == 0:
-        upload_dir = Path(settings.UPLOAD_DIR).resolve()
-        upload_dir.mkdir(parents=True, exist_ok=True)
         for item in SEED_RESOURCES:
             dest = upload_dir / item["stored_filename"]
             raw = item["body"].encode("utf-8")
@@ -474,6 +474,7 @@ def _seed_database_inner(db: Session) -> None:
                     original_filename=item["original_filename"],
                     stored_filename=item["stored_filename"],
                     content_type=item["content_type"],
+                    file_data=raw,
                     file_size_bytes=len(raw),
                     downloads_count=item["downloads_count"],
                     is_published=True,
@@ -481,6 +482,24 @@ def _seed_database_inner(db: Session) -> None:
                     uploaded_by_id=admin.id,
                 )
             )
+    else:
+        # Ensure seed files exist in DB (file_data) and on disk after cold starts
+        seed_map = {item["stored_filename"]: item["body"].encode("utf-8") for item in SEED_RESOURCES}
+        existing_seeds = (
+            db.query(StudyResource)
+            .filter(StudyResource.stored_filename.in_(list(seed_map.keys())))
+            .all()
+        )
+        for existing in existing_seeds:
+            raw = seed_map[existing.stored_filename]
+            if existing.file_data is None:
+                existing.file_data = raw
+            dest = upload_dir / existing.stored_filename
+            if not dest.exists():
+                try:
+                    dest.write_bytes(raw)
+                except OSError:
+                    pass
 
     try:
         db.commit()

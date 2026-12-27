@@ -160,6 +160,19 @@ def test_admin_can_manage_categories_articles_resources_and_comments(client: Tes
     assert dl.status_code == 200
     assert b"docker ps" in dl.content
 
+    # Simulate ephemeral disk wipe (e.g. serverless cold start) and confirm download still works from DB
+    shutil.rmtree("./test_uploads", ignore_errors=True)
+    dl_after_wipe = client.get(f"/api/v1/resources/{res_id}/download")
+    assert dl_after_wipe.status_code == 200
+    assert b"docker ps" in dl_after_wipe.content
+
+    # Confirm seeded resource also recovers after ephemeral disk wipe
+    seeded = client.get("/api/v1/resources").json()["items"]
+    seeded_id = next(item["id"] for item in seeded if item["id"] != res_id)
+    dl_seed_after_wipe = client.get(f"/api/v1/resources/{seeded_id}/download")
+    assert dl_seed_after_wipe.status_code == 200
+    assert len(dl_seed_after_wipe.content) > 0
+
     # Comment moderation
     comments = client.get("/api/v1/admin/comments", headers=headers).json()
     assert len(comments) >= 1
