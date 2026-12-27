@@ -69,9 +69,16 @@ class Settings(BaseSettings):
     @classmethod
     def ensure_writable_sqlite_on_vercel(cls, value: str) -> str:
         cleaned = (value or "").strip()
-        if IS_VERCEL and (not cleaned or cleaned.startswith("sqlite:///./")):
+        if not IS_VERCEL:
+            return cleaned or "sqlite:///./devlearn.db"
+        invalid_markers = ("CLOUD_HOST", ":PORT/", ":PORT", "USER:PASSWORD", "@127.0.0.1", "@localhost")
+        if (
+            not cleaned
+            or cleaned.startswith("sqlite:///./")
+            or any(marker in cleaned for marker in invalid_markers)
+        ):
             return "sqlite:////tmp/devlearn.db"
-        return cleaned or "sqlite:///./devlearn.db"
+        return cleaned
 
     model_config = SettingsConfigDict(
         env_file=".env",

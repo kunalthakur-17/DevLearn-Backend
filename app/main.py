@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.database.base import Base
 from app.database.seed import seed_database
-from app.database.session import SessionLocal, engine
+from app.database.session import SessionLocal, active_database_url, engine
 from app.routers import admin, articles, auth, categories, comments, resources
 from app.routers.resources import get_upload_dir
 
@@ -70,12 +70,16 @@ def root():
 
 @app.get("/health", tags=["Health"])
 def health_check():
+    db_mode = "sqlite-tmp" if active_database_url.startswith("sqlite:////tmp") else (
+        "sqlite-local" if active_database_url.startswith("sqlite") else "external-sql"
+    )
     if _startup_db_error:
         return {
             "status": "degraded",
             "service": settings.APP_NAME,
             "version": settings.APP_VERSION,
             "database_status": "error",
+            "database_mode": db_mode,
             "database_error_type": _startup_db_error.split(":", 1)[0],
             "hint": "Verify DATABASE_URL points to a reachable cloud database (not 127.0.0.1).",
         }
@@ -84,6 +88,7 @@ def health_check():
         "service": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "database_status": "ok",
+        "database_mode": db_mode,
     }
 
 
