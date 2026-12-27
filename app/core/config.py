@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: Union[List[str], str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://dev-learn-frontend-rose.vercel.app",
     ]
 
     # Default Admin account for /admin dashboard
@@ -44,18 +45,28 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors_origins(cls, value: Union[List[str], str]) -> List[str]:
         if isinstance(value, list):
-            return [str(v).strip() for v in value if str(v).strip()]
-        raw = value.strip()
-        if not raw:
-            return ["http://localhost:3000"]
-        if raw.startswith("["):
-            try:
-                parsed = json.loads(raw)
-                if isinstance(parsed, list):
-                    return [str(v).strip() for v in parsed if str(v).strip()]
-            except json.JSONDecodeError:
-                pass
-        return [item.strip() for item in raw.split(",") if item.strip()]
+            origins = [str(v).strip().rstrip("/") for v in value if str(v).strip()]
+        else:
+            raw = value.strip()
+            if not raw:
+                origins = ["http://localhost:3000"]
+            elif raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                    origins = (
+                        [str(v).strip().rstrip("/") for v in parsed if str(v).strip()]
+                        if isinstance(parsed, list)
+                        else [raw.rstrip("/")]
+                    )
+                except json.JSONDecodeError:
+                    origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+            else:
+                origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+
+        prod_frontend = "https://dev-learn-frontend-rose.vercel.app"
+        if prod_frontend not in origins and "*" not in origins:
+            origins.append(prod_frontend)
+        return origins
 
     @field_validator("UPLOAD_DIR", mode="after")
     @classmethod
