@@ -364,21 +364,41 @@ def _seed_database_inner(db: Session) -> None:
     settings = get_settings()
 
     # 1. Admin account (/admin)
-    admin = db.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL.lower()).first()
+    target_email = settings.DEFAULT_ADMIN_EMAIL.strip().lower()
+    target_username = settings.DEFAULT_ADMIN_USERNAME.strip().lower()
+    target_name = settings.DEFAULT_ADMIN_NAME.strip()
+    admin = (
+        db.query(User).filter(User.email == target_email).first()
+        or db.query(User).filter(User.username == target_username).first()
+        or db.query(User).filter(User.role == "admin").first()
+    )
     if not admin:
         admin = User(
-            email=settings.DEFAULT_ADMIN_EMAIL.lower(),
-            username=settings.DEFAULT_ADMIN_USERNAME,
-            full_name=settings.DEFAULT_ADMIN_NAME,
+            email=target_email,
+            username=target_username,
+            full_name=target_name,
             hashed_password=hash_password(settings.DEFAULT_ADMIN_PASSWORD),
             role="admin",
             is_active=True,
         )
         db.add(admin)
         db.flush()
-    elif not verify_password(settings.DEFAULT_ADMIN_PASSWORD, admin.hashed_password):
-        admin.hashed_password = hash_password(settings.DEFAULT_ADMIN_PASSWORD)
-        db.flush()
+    else:
+        changed = False
+        if admin.email != target_email:
+            admin.email = target_email
+            changed = True
+        if admin.full_name != target_name and target_name:
+            admin.full_name = target_name
+            changed = True
+        if admin.role != "admin":
+            admin.role = "admin"
+            changed = True
+        if not verify_password(settings.DEFAULT_ADMIN_PASSWORD, admin.hashed_password):
+            admin.hashed_password = hash_password(settings.DEFAULT_ADMIN_PASSWORD)
+            changed = True
+        if changed:
+            db.flush()
 
     # 2. Categories
     cats_by_slug: dict[str, Category] = {}

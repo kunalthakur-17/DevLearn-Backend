@@ -4,6 +4,8 @@ import shutil
 os.environ["ENVIRONMENT"] = "test"
 os.environ["DATABASE_URL"] = "sqlite:///./test_devlearn.db"
 os.environ["UPLOAD_DIR"] = "./test_uploads"
+os.environ["DEFAULT_ADMIN_EMAIL"] = "admin@devlearn.dev"
+os.environ["DEFAULT_ADMIN_PASSWORD"] = "Admin@123"
 
 import pytest
 from fastapi.testclient import TestClient
