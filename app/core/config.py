@@ -89,6 +89,10 @@ class Settings(BaseSettings):
             or any(marker in cleaned for marker in invalid_markers)
         ):
             return "sqlite:////tmp/devlearn.db"
+        if cleaned.startswith("postgres://"):
+            cleaned = "postgresql+psycopg://" + cleaned[len("postgres://"):]
+        elif cleaned.startswith("postgresql://"):
+            cleaned = "postgresql+psycopg://" + cleaned[len("postgresql://"):]
         return cleaned
 
     model_config = SettingsConfigDict(
