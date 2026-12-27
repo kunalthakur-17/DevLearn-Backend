@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -353,6 +354,13 @@ WHERE status = 'published';
 
 
 def seed_database(db: Session) -> None:
+    try:
+        _seed_database_inner(db)
+    except IntegrityError:
+        db.rollback()
+
+
+def _seed_database_inner(db: Session) -> None:
     settings = get_settings()
 
     # 1. Admin account (/admin)
@@ -451,4 +459,7 @@ def seed_database(db: Session) -> None:
                 )
             )
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
