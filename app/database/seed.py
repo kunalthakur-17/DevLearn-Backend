@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.article import Article
 from app.models.category import Category
 from app.models.comment import Comment
@@ -364,10 +364,10 @@ def _seed_database_inner(db: Session) -> None:
     settings = get_settings()
 
     # 1. Admin account (/admin)
-    admin = db.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL).first()
+    admin = db.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL.lower()).first()
     if not admin:
         admin = User(
-            email=settings.DEFAULT_ADMIN_EMAIL,
+            email=settings.DEFAULT_ADMIN_EMAIL.lower(),
             username=settings.DEFAULT_ADMIN_USERNAME,
             full_name=settings.DEFAULT_ADMIN_NAME,
             hashed_password=hash_password(settings.DEFAULT_ADMIN_PASSWORD),
@@ -375,6 +375,9 @@ def _seed_database_inner(db: Session) -> None:
             is_active=True,
         )
         db.add(admin)
+        db.flush()
+    elif not verify_password(settings.DEFAULT_ADMIN_PASSWORD, admin.hashed_password):
+        admin.hashed_password = hash_password(settings.DEFAULT_ADMIN_PASSWORD)
         db.flush()
 
     # 2. Categories
