@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import List
 
@@ -31,8 +32,8 @@ class Settings(BaseSettings):
     DEFAULT_ADMIN_PASSWORD: str = "Admin@123"
     DEFAULT_ADMIN_NAME: str = "DevLearn Admin"
 
-    # File upload settings
-    UPLOAD_DIR: str = "./uploads"
+    # File upload settings (Vercel serverless filesystem is read-only except /tmp)
+    UPLOAD_DIR: str = "/tmp/uploads" if os.getenv("VERCEL") else "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 15
 
     model_config = SettingsConfigDict(
