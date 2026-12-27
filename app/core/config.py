@@ -1,8 +1,12 @@
+import json
 import os
 from functools import lru_cache
-from typing import List
+from typing import List, Union
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+IS_VERCEL = bool(os.getenv("VERCEL"))
 
 
 class Settings(BaseSettings):
@@ -12,16 +16,16 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
 
-    # PostgreSQL in production/Docker; SQLite fallback for instant local setup/tests
-    DATABASE_URL: str = "sqlite:///./devlearn.db"
+    # Cloud MySQL/PostgreSQL in production; /tmp SQLite fallback on Vercel if unset
+    DATABASE_URL: str = "sqlite:////tmp/devlearn.db" if IS_VERCEL else "sqlite:///./devlearn.db"
 
     # JWT Security
     JWT_SECRET_KEY: str = "devlearn-change-this-secret-in-production-2026"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
 
-    # CORS
-    CORS_ORIGINS: List[str] = [
+    # CORS (accepts JSON array, comma-separated string, or single URL)
+    CORS_ORIGINS: Union[List[str], str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
@@ -33,8 +37,41 @@ class Settings(BaseSettings):
     DEFAULT_ADMIN_NAME: str = "DevLearn Admin"
 
     # File upload settings (Vercel serverless filesystem is read-only except /tmp)
-    UPLOAD_DIR: str = "/tmp/uploads" if os.getenv("VERCEL") else "./uploads"
+    UPLOAD_DIR: str = "/tmp/uploads" if IS_VERCEL else "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 15
+
+    @field_validator("CORS_ORIGINS", mode="after")
+    @classmethod
+    def parse_cors_origins(cls, value: Union[List[str], str]) -> List[str]:
+        if isinstance(value, list):
+            return [str(v).strip() for v in value if str(v).strip()]
+        raw = value.strip()
+        if not raw:
+            return ["http://localhost:3000"]
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    return [str(v).strip() for v in parsed if str(v).strip()]
+            except json.JSONDecodeError:
+                pass
+        return [item.strip() for item in raw.split(",") if item.strip()]
+
+    @field_validator("UPLOAD_DIR", mode="after")
+    @classmethod
+    def ensure_writable_upload_dir(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if IS_VERCEL and (not cleaned or not cleaned.startswith("/tmp")):
+            return "/tmp/uploads"
+        return cleaned or "./uploads"
+
+    @field_validator("DATABASE_URL", mode="after")
+    @classmethod
+    def ensure_writable_sqlite_on_vercel(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if IS_VERCEL and (not cleaned or cleaned.startswith("sqlite:///./")):
+            return "sqlite:////tmp/devlearn.db"
+        return cleaned or "sqlite:///./devlearn.db"
 
     model_config = SettingsConfigDict(
         env_file=".env",

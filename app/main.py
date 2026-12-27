@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,18 +11,27 @@ from app.database.session import SessionLocal, engine
 from app.routers import admin, articles, auth, categories, comments, resources
 from app.routers.resources import get_upload_dir
 
+logger = logging.getLogger("devlearn")
 settings = get_settings()
+
+_startup_db_error: str | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    get_upload_dir()
-    db = SessionLocal()
+    global _startup_db_error
+    _startup_db_error = None
     try:
-        seed_database(db)
-    finally:
-        db.close()
+        Base.metadata.create_all(bind=engine)
+        get_upload_dir()
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
+    except Exception as exc:  # pragma: no cover - startup diagnostics
+        _startup_db_error = f"{type(exc).__name__}: {exc}"
+        logger.exception("Database startup initialization failed: %s", _startup_db_error)
     yield
 
 
@@ -41,12 +51,33 @@ app.add_middleware(
 )
 
 
-@app.get("/health", tags=["Health"])
-def health_check():
+@app.get("/", tags=["Health"])
+def root():
     return {
         "status": "ok",
         "service": settings.APP_NAME,
         "version": settings.APP_VERSION,
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
+@app.get("/health", tags=["Health"])
+def health_check():
+    if _startup_db_error:
+        return {
+            "status": "degraded",
+            "service": settings.APP_NAME,
+            "version": settings.APP_VERSION,
+            "database_status": "error",
+            "database_error_type": _startup_db_error.split(":", 1)[0],
+            "hint": "Verify DATABASE_URL points to a reachable cloud database (not 127.0.0.1).",
+        }
+    return {
+        "status": "ok",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "database_status": "ok",
     }
 
 
