@@ -27,10 +27,12 @@ router = APIRouter(prefix="/articles", tags=["Articles"])
 
 
 def _parse_tags(tags_csv: str) -> list[str]:
+    """Split stored comma-separated tags into trimmed display strings."""
     return [t.strip() for t in (tags_csv or "").split(",") if t.strip()]
 
 
 def _join_tags(tags: list[str]) -> str:
+    """Deduplicate tags case-insensitively and cap at 12 tags per article."""
     seen: list[str] = []
     for raw in tags:
         clean = raw.strip()
@@ -40,6 +42,7 @@ def _join_tags(tags: list[str]) -> str:
 
 
 def _unique_slug(db: Session, title: str, exclude_id: Optional[int] = None) -> str:
+    """Generate a URL slug from title, appending an incrementing suffix on collisions."""
     base = slugify(title)
     slug = base
     counter = 1
@@ -54,6 +57,7 @@ def _unique_slug(db: Session, title: str, exclude_id: Optional[int] = None) -> s
 
 
 def _get_article_by_id_or_slug(db: Session, id_or_slug: str) -> Article:
+    """Fetch an article by numeric primary key or string slug with eager-loaded relations."""
     query = db.query(Article).options(
         joinedload(Article.category),
         joinedload(Article.author),
