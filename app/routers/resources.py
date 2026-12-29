@@ -53,6 +53,7 @@ def get_upload_dir() -> Path:
 
 
 def _safe_resolve_file(stored_filename: str) -> Path:
+    """Resolve stored_filename inside UPLOAD_DIR using basename only to prevent path traversal."""
     upload_dir = get_upload_dir()
     candidate = (upload_dir / Path(stored_filename).name).resolve()
     if upload_dir not in candidate.parents:

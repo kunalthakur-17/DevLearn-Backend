@@ -16,6 +16,7 @@ router = APIRouter(tags=["Comments"])
 
 @router.get("/articles/{id_or_slug}/comments", response_model=List[CommentOut])
 def list_article_comments(id_or_slug: str, db: Session = Depends(get_db)):
+    """Return approved comments for a published article (public, no login required)."""
     article = (
         db.query(Article).filter(Article.id == int(id_or_slug)).first()
         if id_or_slug.isdigit()
@@ -43,6 +44,7 @@ def create_visitor_comment(
     payload: CommentCreate,
     db: Session = Depends(get_db),
 ):
+    """Allow public visitors to post comments on published articles without registration."""
     article = (
         db.query(Article).filter(Article.id == int(id_or_slug)).first()
         if id_or_slug.isdigit()
