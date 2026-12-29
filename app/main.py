@@ -25,6 +25,7 @@ _startup_db_error: str | None = None
 
 
 def _ensure_resource_file_data_column() -> None:
+    """Idempotently add study_resources.file_data on pre-existing databases."""
     inspector = inspect(engine)
     if "study_resources" not in inspector.get_table_names():
         return

@@ -12,6 +12,7 @@ settings = get_settings()
 
 
 def _build_safe_engine(raw_url: str):
+    """Create a SQLAlchemy engine with safe SQLite fallback and pool recycling."""
     try:
         make_url(raw_url)
         url = raw_url
@@ -19,6 +20,7 @@ def _build_safe_engine(raw_url: str):
         logger.warning("Invalid DATABASE_URL (%s); falling back to SQLite.", type(exc).__name__)
         url = "sqlite:////tmp/devlearn.db"
 
+    # SQLite allows multi-thread access in FastAPI; external DBs use a 5s connect timeout
     if url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
     elif url.startswith("mysql"):
